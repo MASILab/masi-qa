@@ -945,6 +945,11 @@ def index():
     qa_options = session.get('qa_options', ['yes', 'no', 'maybe'])
     return render_template('root.html', qa_directory=qa_directory, bids_mode=BIDS_MODE, user_name=user_name, qa_options=qa_options)
 
+@app.route('/gamepad-test')
+def gamepad_test():
+    """Standalone gamepad diagnostic page (debugging aid for QA controller input)."""
+    return render_template('gamepad_test.html')
+
 @app.route('/datasets', methods=['POST'])
 @require_qa_directory
 def load_datasets():
