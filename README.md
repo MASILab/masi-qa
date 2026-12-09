@@ -21,6 +21,7 @@ Kim, Michael E., et al. "Scalable quality control on processing of large diffusi
 - Autoplay mode for rapid image cycling
 - Quick navigation: jump to specific image or next unreviewed
 - Completion notification when all images have been reviewed
+- Gamepad (Xbox controller) support for the review workflow
 
 ## Installation
 
@@ -71,6 +72,23 @@ pip install .
 - **Go to specific image**: Use the "Go to #" input field next to the image counter and press Enter
 - **Next unreviewed**: Press `N` to skip already-reviewed images and jump to the next one that hasn't been reviewed yet
 - **Completion notification**: A green toast notification appears when all images have been reviewed. This triggers automatically when you review the last unreviewed image, when you press `N` with no unreviewed images remaining, or when you open a dataset where all images were already reviewed
+
+## Controller Support
+
+Xbox controllers (and other standard-mapping gamepads) can drive the full review workflow. A "Controller: connected" indicator appears in the navigation bar when a gamepad is detected. The page must be served over `localhost` or HTTPS for gamepad input to work.
+
+| Button | Action |
+|--------|--------|
+| D-pad `←` / `→` or left stick | Navigate between images |
+| `A` / `B` / `X` / `Y` | Mark as QA options 1–4 |
+| D-pad `↑` / `↓` | Mark as QA options 5–6 (if configured) |
+| `LB` / `RB` | Jump to previous/next unreviewed image |
+| `Start` | Toggle autoplay mode |
+| `Back` | Focus/unfocus reason input field |
+
+### Controller Test Page
+
+To verify controller detection and button indices, open `/gamepad-test` (e.g., `http://localhost:5000/gamepad-test`). It shows the connected device, live button states, and stick/trigger axes.
 
 ## Expected Directory Structure
 
