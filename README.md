@@ -1,24 +1,32 @@
 # masi-qa
 
-A Flask-based web application for reviewing and annotating medical QA images (PNG files). It provides a keyboard-driven interface for rapid quality assurance review of imaging data.
+[![PyPI version](https://badge.fury.io/py/masi-qa.svg)](https://pypi.org/project/masi-qa/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
 
-Supports both Standard and BIDS-compliant modes. For BIDS-only workflows, see [ADSP_AutoQA](https://github.com/MASILab/ADSP_AutoQA).
+**A keyboard-driven web application for rapid quality assurance review of medical imaging data.**
 
-If you use this for your research, please cite the following paper:
+---
 
-Kim, Michael E., et al. "Scalable quality control on processing of large diffusion-weighted and structural magnetic resonance imaging datasets." PLOS One (2025).
+## Citation
+
+If you use this for your research, please cite the following papers:
+
+Kim, M. E., Gao, C., Ramadass, K., Rudravaram, G., McMaster, E. M., Saunders, A. M., Yang, Y., Levy, E., Kanakaraj, P., Newlin, N. R., Li, Z., Khairi, N. M., Dewey, B. E., The HABS-HD Study Team, Alzheimer’s Disease Neuroimaging Initiative, Schilling, K. G., Archer, D., Hohman, T. J., Landman, B. A., & Liu, Y. (2026). Large-scale deployment and analytical implications of structured quality control in diffusion magnetic resonance imaging. arXiv. https://doi.org/10.48550/arXiv.2605.21799
+
+Kim, M. E., Gao, C., Newlin, N. R., Rudravaram, G., Krishnan, A. R., Ramadass, K., Kanakaraj, P., Schilling, K. G., Dewey, B. E., Bennett, D. A., O’Bryant, S., Barber, R. C., Archer, D., Hohman, T. J., Bao, S., Li, Z., Landman, B. A., Khairi, N. M., Alzheimer’s Disease Neuroimaging Initiative, & HABS-HD Study Team. (2025). Scalable quality control on processing of large diffusion-weighted and structural magnetic resonance imaging datasets. PLOS ONE, 20(8), e0327388. https://doi.org/10.1371/journal.pone.0327388
 
 ## Features
 
 - Web-based image viewer for PNG files
 - Keyboard-driven workflow for fast QA review
-- Three-state QA classification: Yes, No, Maybe
+- Configurable QA status options (2–8 labels, default: Yes, No, Maybe)
 - Optional reason field for documenting QA decisions
 - Reviewer name tracking for multi-user workflows
 - BIDS compliance mode via separate `masi-bids-qa` command
 - Automatic tracking of review timestamps and duration
 - Persistent storage via JSON with CSV export
-- Autoplay mode for rapid image cycling
+- Autoplay mode with adjustable speed (50–500 ms per image)
 - Quick navigation: jump to specific image or next unreviewed
 - Completion notification when all images have been reviewed
 - Gamepad (Xbox controller) support for the review workflow
@@ -60,9 +68,7 @@ pip install .
 | Key | Action |
 |-----|--------|
 | `←` / `→` | Navigate between images |
-| `Q` | Mark as "Yes" (pass) |
-| `W` | Mark as "No" (fail) |
-| `E` | Mark as "Maybe" (uncertain) |
+| `Q` / `W` / `E` ... | Set QA status (first 8 options mapped to Q, W, E, R, A, S, D, F) |
 | `N` | Jump to next unreviewed image |
 | `Space` | Toggle autoplay mode |
 | `Enter` | Focus/unfocus reason input field |
@@ -89,24 +95,55 @@ Xbox controllers (and other standard-mapping gamepads) can drive the full review
 ### Controller Test Page
 
 To verify controller detection and button indices, open `/gamepad-test` (e.g., `http://localhost:5000/gamepad-test`). It shows the connected device, live button states, and stick/trigger axes.
+### Autoplay
+
+Press `Space` to start/stop autoplay. Use the **Speed** slider in the toolbar to set the delay per image (50–500 ms, default 250 ms).
+
+### Configurable QA Options
+
+On the dataset selection page, expand **QA Options** to customize the status labels shown during review. You can:
+
+- Rename any option (e.g. change "maybe" to "exclude")
+- Add options (up to 8 total)
+- Remove options (minimum 2 required)
+
+Keyboard shortcuts are assigned automatically in order: `Q`, `W`, `E`, `R`, `A`, `S`, `D`, `F`. The first option is the default status assigned to new images.
+
+The default options are **yes**, **no**, **maybe**.
 
 ## Expected Directory Structure
 
+### Standard Mode (`masi-qa`)
+
+Select any directory containing PNG files:
+
 ```
 /your/qa/directory/
+├── image1.png
+├── image2.png
+├── subdir/            (subdirectories supported)
+│   └── image3.png
+├── QA.json            (auto-created)
+└── QA.csv             (auto-created)
+```
+
+### BIDS Mode (`masi-bids-qa`)
+
+Requires a three-level hierarchy: root → dataset → pipeline:
+
+```
+/root/
 ├── dataset1/
 │   └── pipeline1/
-│       ├── image1.png
-│       ├── image2.png
+│       ├── sub-001_ses-01_T1w.png
+│       ├── sub-002_ses-01_T1w.png
 │       ├── QA.json    (auto-created)
 │       └── QA.csv     (auto-created)
 ├── dataset2/
 │   └── pipeline2/
-│       ├── image1.png
+│       ├── sub-001_ses-01_DTI.png
 │       └── ...
 ```
-
-Each pipeline directory should contain PNG files only.
 
 ## Modes
 
@@ -180,7 +217,7 @@ QA results are stored in `QA.json` and exported to `QA.csv`. The format depends 
 |-------|-------------|
 | `filename` | Name of the image file (Standard mode only) |
 | `sub/ses/acq/run` | BIDS identifiers (BIDS mode only) |
-| `QA_status` | Review status: `yes`, `no`, or `maybe` |
+| `QA_status` | Review status; one of the configured QA options (default: `yes`, `no`, `maybe`) |
 | `reason` | Optional text explaining the QA decision |
 | `user` | Name of the reviewer (empty until reviewed) |
 | `date` | Timestamp of the last review (empty until reviewed) |
@@ -218,12 +255,36 @@ masi-qa --port 8080
 
 If you use this software in your research, please cite:
 
-> Kim, Michael E., et al. "Scalable quality control on processing of large diffusion-weighted and structural magnetic resonance imaging datasets." *PLOS One* (2025).
+```bibtex
+@article{kim2025scalable,
+  title={Scalable quality control on processing of large diffusion-weighted and structural magnetic resonance imaging datasets},
+  author={Kim, Michael E and Gao, Chenyu and Newlin, Nancy R and Rudravaram, Gaurav and Krishnan, Aravind R and Ramadass, Karthik and Kanakaraj, Praitayini and Schilling, Kurt G and Dewey, Blake E and Bennett, David A and others},
+  journal={PloS one},
+  volume={20},
+  number={8},
+  pages={e0327388},
+  year={2025},
+  publisher={Public Library of Science San Francisco, CA USA}
+}
+
+@article{kim2026largescaledeployment,
+  title         = {Large-Scale Deployment and Analytical Implications of Structured Quality Control in Diffusion Magnetic Resonance Imaging},
+  author        = {Kim, Michael E. and Gao, Chenyu and Ramadass, Karthik and Rudravaram, Gaurav and McMaster, Elyssa M. and Saunders, Adam M. and Yang, Yisu and Levy, Elias and Kanakaraj, Praitayini and Newlin, Nancy R. and Li, Zhiyuan and Mohd Khairi, Nazirah and Dewey, Blake E. and {The HABS-HD Study Team} and {Alzheimer's Disease Neuroimaging Initiative} and Schilling, Kurt G. and Archer, Derek and Hohman, Timothy J. and Landman, Bennett A. and Liu, Yihao},
+  year          = {2026},
+  journal       = {arXiv preprint arXiv:2605.21799},
+  eprint        = {2605.21799},
+  archivePrefix = {arXiv},
+  primaryClass  = {eess.IV},
+  doi           = {10.48550/arXiv.2605.21799},
+  url           = {https://arxiv.org/abs/2605.21799}
+}
+```
 
 ## Authors
 
 - Michael Kim (michael.kim@vanderbilt.edu)
 - Yihao Liu (yihao.liu@vanderbilt.edu)
+- Gaurav Rudravaram (gaurav.rudravaram@Vanderbilt.Edu)
 
 ## License
 

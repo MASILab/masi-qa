@@ -521,6 +521,14 @@
                 <input type="text" id="userName" placeholder="Enter your name (required)" value="{{ user_name or '' }}" oninput="updateSettingsState()">
             </div>
 
+            <!-- Start from first unreviewed (loads unreviewed images first) -->
+            <div class="setting-item">
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                    <input type="checkbox" id="startFromUnreviewed">
+                    <span>Start from first unreviewed image &mdash; loads 1000 images starting at the first unreviewed, then the rest of the unreviewed in the background, then the reviewed</span>
+                </label>
+            </div>
+
             <!-- Collapsible QA Options Panel -->
             <div class="qa-options-toggle" onclick="toggleQAOptionsPanel()">
                 <span class="arrow" id="qaOptionsArrow">&#9654;</span>
@@ -654,7 +662,7 @@
                 .filter(function(opt) { return opt.length > 0; });
         }
 
-        // Initialize - start from home directory or session directory
+        // Initialize - backend provides validated path with fallback: session → CWD → home → /
         document.addEventListener('DOMContentLoaded', function() {
             // Initialize QA options panel
             renderQAOptions();
@@ -662,12 +670,15 @@
             // Initialize settings state
             updateSettingsState();
 
-            const sessionDir = '{{ qa_directory or "" }}';
-            if (sessionDir) {
-                // Load the directory without resetting, then select it as root
-                loadInitialDirectory(sessionDir);
+            const initialBrowsePath = '{{ initial_browse_path }}';
+            const hasValidSession = {{ 'true' if has_valid_session else 'false' }};
+
+            if (hasValidSession) {
+                // Restore previous selection
+                loadInitialDirectory(initialBrowsePath);
             } else {
-                browsePath('~');
+                // Fresh start - browse initial path
+                browsePath(initialBrowsePath);
             }
         });
 
@@ -1115,13 +1126,15 @@
 
             // Save QA settings to session first
             // Note: BIDS mode is determined by which command was used (masi-qa vs masi-bids-qa)
+            const startFromUnreviewed = document.getElementById('startFromUnreviewed').checked;
             try {
                 const response = await fetch('/set-options', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         user_name: userName,
-                        qa_options: validOptions
+                        qa_options: validOptions,
+                        start_from_unreviewed: startFromUnreviewed
                     })
                 });
 
