@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Gamepad Detection Test</title>
+<style>
+  body { font-family: monospace; margin: 20px; background: #111; color: #eee; }
+  #status { font-size: 18px; padding: 10px; border-radius: 6px; background: #600; display: inline-block; }
+  #status.ok { background: #060; }
+  .btn { display: inline-block; padding: 6px 10px; margin: 3px; background: #333; border-radius: 4px; }
+  .btn.down { background: #0a0; color: #000; }
+  .axis { margin: 4px 0; }
+  .bar { display: inline-block; width: 300px; height: 10px; background: #333; position: relative; vertical-align: middle; }
+  .bar .dot { position: absolute; top: -3px; width: 6px; height: 16px; background: #0af; }
+</style>
+</head>
+<body>
+<h2>Gamepad Detection Test</h2>
+<div id="status">No controller detected</div>
+<p id="gpinfo"></p>
+<h3>Buttons (press each one)</h3>
+<div id="buttons"></div>
+<h3>Axes (move sticks / triggers)</h3>
+<div id="axes"></div>
+<p style="color:#888">If nothing appears: click the page once, then press a button on the controller.<br>
+Chrome requires the page to be focused; Gamepad API works on http://localhost.</p>
+<script>
+const NUM_BUTTONS = 17; // standard layout incl. guide
+const NUM_AXES = 4;
+const btnEls = [], axisEls = [];
+const btnWrap = document.getElementById('buttons');
+const axisWrap = document.getElementById('axes');
+for (let i = 0; i < NUM_BUTTONS; i++) {
+  const d = document.createElement('span');
+  d.className = 'btn'; d.textContent = 'B' + i;
+  btnWrap.appendChild(d); btnEls.push(d);
+}
+for (let i = 0; i < NUM_AXES; i++) {
+  const d = document.createElement('div');
+  d.className = 'axis';
+  d.innerHTML = 'Axis ' + i + ': <span class="bar"><span class="dot" style="left:147px"></span></span> <span class="val">0.00</span>';
+  axisWrap.appendChild(d); axisEls.push(d);
+}
+const statusEl = document.getElementById('status');
+const infoEl = document.getElementById('gpinfo');
+let connected = false;
+
+function refresh() {
+  const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+  let gp = null;
+  for (const g of gps) if (g && g.connected) { gp = g; break; }
+  if (gp !== null && !connected) {
+    connected = true;
+    statusEl.textContent = 'CONTROLLER DETECTED';
+    statusEl.classList.add('ok');
+    infoEl.textContent = gp.id + ' | mapping: ' + gp.mapping + ' | ' + gp.buttons.length + ' buttons, ' + gp.axes.length + ' axes';
+  } else if (gp === null && connected) {
+    connected = false;
+    statusEl.textContent = 'No controller detected';
+    statusEl.classList.remove('ok');
+    infoEl.textContent = '';
+  }
+  if (gp) {
+    for (let i = 0; i < Math.min(gp.buttons.length, NUM_BUTTONS); i++) {
+      btnEls[i].classList.toggle('down', gp.buttons[i].pressed);
+    }
+    for (let i = 0; i < Math.min(gp.axes.length, NUM_AXES); i++) {
+      const v = gp.axes[i];
+      const el = axisEls[i];
+      el.querySelector('.dot').style.left = (147 + v * 147) + 'px';
+      el.querySelector('.val').textContent = v.toFixed(2);
+    }
+  }
+  requestAnimationFrame(refresh);
+}
+window.addEventListener('gamepadconnected', e => console.log('gamepadconnected:', e.gamepad.id));
+window.addEventListener('gamepaddisconnected', e => console.log('gamepaddisconnected:', e.gamepad.id));
+requestAnimationFrame(refresh);
+</script>
+</body>
+</html>
