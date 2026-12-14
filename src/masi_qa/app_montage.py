@@ -1072,6 +1072,11 @@ def index():
         initial_browse_path=initial_browse_path,
         has_valid_session=has_valid_session)
 
+@app.route('/gamepad-test')
+def gamepad_test():
+    """Standalone gamepad diagnostic page (debugging aid for QA controller input)."""
+    return render_template('gamepad_test.html')
+
 @app.route('/datasets', methods=['POST'])
 @require_qa_directory
 def load_datasets():

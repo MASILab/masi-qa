@@ -176,6 +176,14 @@
         .btn-back:hover {
             background-color: #f57c00;
         }
+        .gamepad-status {
+            font-size: 12px;
+            color: #999;
+            margin-left: 20px;
+        }
+        .gamepad-status.connected {
+            color: #4caf50;
+        }
 
         /* Navigation controls */
         .navigation-controls {
@@ -269,6 +277,7 @@
         <label for="speed-slider" style="margin-left: 20px;">Speed:</label>
         <input type="range" id="speed-slider" min="50" max="500" value="250" step="10">
         <span id="speed-value">250ms</span>
+        <span id="gamepadStatus" class="gamepad-status"></span>
         <span id="bgLoadStatus" class="hidden"></span>
     </div>
     <div class="loading-bar-container">
@@ -696,24 +705,25 @@
             button.style.backgroundColor = QA_COLORS[colorIdx] || '#ccc';
         }
 
+        // Function to toggle focus on the reason input (Enter key / gamepad Back)
+        function toggleReasonInputFocus() {
+            const input = document.querySelector('.reason-input');
+            if (!input) {
+                console.error('reasonInput is not initialized yet.');
+                return;
+            }
+            if (isInputFocused) {
+                input.blur(); // Triggers 'blur' event, sets isInputFocused to false
+            } else {
+                input.focus(); // Triggers 'focus' event, sets isInputFocused to true
+            }
+        }
+
         // Function to handle keyboard events
         function handleKeyboardEvent(event) {
 
             if (event.code === 'Enter') {
-                const reasonInput = document.querySelector('.reason-input');
-                if (!reasonInput) {
-                    console.error('reasonInput is not initialized yet.');
-                    return; // Exit if reasonInput is undefined
-                }
-                if (isInputFocused) {
-                    // Unfocus the input field
-                    reasonInput.blur(); // This will trigger the 'blur' event and set isInputFocused to false
-                    //console.log('event Input unfocused');
-                } else {
-                    // Focus the input field
-                    reasonInput.focus(); // This will trigger the 'focus' event and set isInputFocused to true
-                    //console.log('event Input focused');
-                }
+                toggleReasonInputFocus();
                 // Prevent further handling of the Enter key
                 event.preventDefault();
             }
@@ -1060,6 +1070,65 @@
             }
         }
 
+        // Function to find the previous unreviewed index using binary search
+        // Returns the largest index in unreviewedIndices that is < currentIndex,
+        // or wraps around to the last element if none found
+        function findPrevUnreviewedIndex(currentIndex) {
+            if (unreviewedIndices.length === 0) return -1;
+
+            // Binary search for last index < currentIndex
+            let left = 0, right = unreviewedIndices.length;
+            while (left < right) {
+                const mid = (left + right) >> 1;
+                if (unreviewedIndices[mid] < currentIndex) {
+                    left = mid + 1;
+                } else {
+                    right = mid;
+                }
+            }
+
+            // If found an index before current, use it; otherwise wrap to last
+            if (left > 0) {
+                return unreviewedIndices[left - 1];
+            } else {
+                return unreviewedIndices[unreviewedIndices.length - 1]; // Wrap around
+            }
+        }
+
+        // Function to jump to the previous unreviewed image (O(log n) with lazy write)
+        function jumpToPrevUnreviewed() {
+            if (unreviewedIndices.length === 0) {
+                return;
+            }
+
+            const prevIndex = findPrevUnreviewedIndex(currentImageIndex);
+            if (prevIndex === -1 || prevIndex === currentImageIndex) {
+                return;
+            }
+
+            const hadMeaningfulChange = captureCurrentImageState();
+
+            let writeToDisk = needsDiskWrite || hadMeaningfulChange;
+
+            // Check condition D after capturing state (which may have removed last unreviewed)
+            if (!writeToDisk && unreviewedIndices.length === 0 && !allReviewedWriteDone) {
+                writeToDisk = true;
+                allReviewedWriteDone = true;
+            }
+
+            if (writeToDisk) {
+                needsDiskWrite = false;
+                sendToServer(true)
+                    .then(() => updateAllReviewedBanner())
+                    .catch(error => console.error('Error saving QA state:', error));
+            } else {
+                updateAllReviewedBanner();
+            }
+
+            currentImageIndex = prevIndex;
+            initializeMontage();
+        }
+
         // Function to jump to the next unreviewed image (O(log n) with lazy write)
         function jumpToNextUnreviewed() {
             if (unreviewedIndices.length === 0) {
@@ -1147,6 +1216,134 @@
             document.getElementById('speed-value').textContent = autoplayDelay + 'ms';
         });
 
+        // ============================================================
+        // Xbox controller support (Gamepad API)
+        // ============================================================
+        // Mapping (standard gamepad layout):
+        //   D-pad left/right, left stick -> previous/next image
+        //   A / B / X / Y                -> QA options 1-4
+        //   D-pad up/down                -> QA options 5/6
+        //   LB / RB                      -> previous/next unreviewed
+        //   Start                        -> toggle autoplay
+        //   Back                         -> toggle reason-input focus
+        const GAMEPAD_DEADZONE = 0.5;
+        const GAMEPAD_BUTTONS = {
+            A: 0, B: 1, X: 2, Y: 3,
+            LB: 4, RB: 5,
+            BACK: 8, START: 9,
+            DPAD_UP: 12, DPAD_DOWN: 13, DPAD_LEFT: 14, DPAD_RIGHT: 15
+        };
+        let gamepadPrevButtons = [];        // Previous frame's button states, for edge detection
+        let gamepadStickNavActive = false;  // Left stick fires once per deadzone crossing
+        let gamepadConnectedShown = false;  // Indicator state, to avoid DOM writes every frame
+
+        // Edge-triggered press detection: true only on the frame the button goes down.
+        // Must be called for every button each frame so prev states stay fresh.
+        function gamepadPressed(gp, index) {
+            const pressed = !!(gp.buttons[index] && gp.buttons[index].pressed);
+            const prev = gamepadPrevButtons[index] || false;
+            gamepadPrevButtons[index] = pressed;
+            return pressed && !prev;
+        }
+
+        function updateGamepadIndicator(connected) {
+            if (connected === gamepadConnectedShown) return;
+            gamepadConnectedShown = connected;
+            const el = document.getElementById('gamepadStatus');
+            el.textContent = connected ? 'Controller: connected' : '';
+            el.classList.toggle('connected', connected);
+        }
+
+        // Click the QA button for qaOptions index idx (same path as keyboard shortcuts)
+        function gamepadClickQAOption(idx) {
+            if (idx >= qaOptions.length) return;
+            const button = findButtonByStatus(qaOptions[idx].toLowerCase());
+            if (button) {
+                button.click();
+            }
+        }
+
+        function handleGamepadInput(gp) {
+            updateGamepadIndicator(true);
+
+            // Do nothing while an input field is focused (same guard as keyboard)
+            if (isInputFocused) return;
+            if (!imagePaths || imagePaths.length === 0) return;
+
+            // Poll every mapped button each frame to keep edge-detection state fresh
+            const qaFaceButtons = [GAMEPAD_BUTTONS.A, GAMEPAD_BUTTONS.B, GAMEPAD_BUTTONS.X, GAMEPAD_BUTTONS.Y];
+            const dpadUp = gamepadPressed(gp, GAMEPAD_BUTTONS.DPAD_UP);
+            const dpadDown = gamepadPressed(gp, GAMEPAD_BUTTONS.DPAD_DOWN);
+            const dpadLeft = gamepadPressed(gp, GAMEPAD_BUTTONS.DPAD_LEFT);
+            const dpadRight = gamepadPressed(gp, GAMEPAD_BUTTONS.DPAD_RIGHT);
+            const lb = gamepadPressed(gp, GAMEPAD_BUTTONS.LB);
+            const rb = gamepadPressed(gp, GAMEPAD_BUTTONS.RB);
+            const start = gamepadPressed(gp, GAMEPAD_BUTTONS.START);
+            const back = gamepadPressed(gp, GAMEPAD_BUTTONS.BACK);
+
+            // QA statuses: A/B/X/Y -> options 1-4, D-pad up/down -> options 5/6
+            qaFaceButtons.forEach(function (btn, idx) {
+                if (gamepadPressed(gp, btn)) {
+                    gamepadClickQAOption(idx);
+                }
+            });
+            if (dpadUp) gamepadClickQAOption(4);
+            if (dpadDown) gamepadClickQAOption(5);
+
+            // Navigation: D-pad edge-triggered; left stick fires once per crossing
+            if (dpadLeft) {
+                navigateImage(-1);
+            } else if (dpadRight) {
+                navigateImage(1);
+            }
+            const stickX = gp.axes[0] || 0;
+            if (Math.abs(stickX) > GAMEPAD_DEADZONE) {
+                if (!gamepadStickNavActive) {
+                    navigateImage(stickX > 0 ? 1 : -1);
+                    gamepadStickNavActive = true;
+                }
+            } else {
+                gamepadStickNavActive = false;
+            }
+
+            // LB/RB: previous/next unreviewed
+            if (lb) {
+                jumpToPrevUnreviewed();
+            } else if (rb) {
+                jumpToNextUnreviewed();
+            }
+
+            // Start: toggle autoplay; Back: toggle reason-input focus
+            if (start) {
+                toggleLoop();
+            }
+            if (back) {
+                toggleReasonInputFocus();
+            }
+        }
+
+        // Poll gamepads once per animation frame. Polling (rather than only
+        // gamepadconnected events) also catches a controller already connected
+        // when the page loads.
+        function pollGamepad() {
+            const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+            let gp = null;
+            for (let i = 0; i < gamepads.length; i++) {
+                if (gamepads[i] && gamepads[i].connected) {
+                    gp = gamepads[i];
+                    break;
+                }
+            }
+            if (gp) {
+                handleGamepadInput(gp);
+            } else {
+                updateGamepadIndicator(false);
+                gamepadPrevButtons = [];
+                gamepadStickNavActive = false;
+            }
+            requestAnimationFrame(pollGamepad);
+        }
+        requestAnimationFrame(pollGamepad);
         // Jump-to-image input wiring. Use addEventListener (not inline) so that the
         // keydown handler can stopPropagation, preventing the document-level Enter
         // listener from running. The document handler interprets Enter as "toggle
